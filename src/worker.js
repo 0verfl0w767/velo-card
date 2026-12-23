@@ -1,4 +1,6 @@
+import { connect } from "cloudflare:sockets";
 import { handleApiRequest } from "./handler.js";
+import { parseProxy, postJsonViaCfProxy } from "./cf-proxy.js";
 
 const IGNORED_LOG_USERS = new Set(["velopert", "0verfl0w767"]);
 
@@ -17,6 +19,34 @@ function logApiRequest(url, status, cache) {
   });
   if (status >= 500) console.error(entry);
   else console.log(entry);
+}
+
+function buildGqlFetcher(env) {
+  const proxy = parseProxy(env?.VELOG_PROXY);
+  if (!proxy) return null;
+  const proxyOnly = env?.PROXY_ONLY === "1" || env?.PROXY_ONLY === "true";
+
+  return async (targetUrl, payload, headers) => {
+    if (!proxyOnly) {
+      try {
+        const res = await fetch(targetUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...headers },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(4500),
+        });
+        const json = await res.json().catch(() => null);
+        const msg = json?.errors?.[0]?.message || "";
+        if (res.ok && json && !/challenge required/i.test(msg)) {
+          return { status: res.status, ok: res.ok, json };
+        }
+      } catch {}
+    }
+    const first = await postJsonViaCfProxy(connect, proxy, targetUrl, payload, headers, 10000);
+    const firstMsg = first.json?.errors?.[0]?.message || "";
+    if (first.ok && first.json && !/challenge required/i.test(firstMsg)) return first;
+    return postJsonViaCfProxy(connect, proxy, targetUrl, payload, headers, 10000);
+  };
 }
 
 export default {
@@ -40,7 +70,7 @@ export default {
       }
     }
 
-    const result = await handleApiRequest(url);
+    const result = await handleApiRequest(url, { gqlFetch: buildGqlFetcher(env) });
     const response = new Response(result.body, { status: result.status, headers: result.headers });
     logApiRequest(url, result.status, "miss");
 
