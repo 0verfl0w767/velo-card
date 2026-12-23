@@ -31,6 +31,7 @@ query VeloCard($username: String!, $limit: Int, $tag: String) {
 export class NotFoundError extends Error {}
 
 const TIMEOUT = 5000;
+const IMG_TIMEOUT = 2500;
 const IMG_HEADERS = {
   "User-Agent":
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -38,7 +39,13 @@ const IMG_HEADERS = {
   Referer: "https://velog.io/",
 };
 
-async function gql(query, variables) {
+async function gql(query, variables, gqlFetch = null) {
+  if (typeof gqlFetch === "function") {
+    const out = await gqlFetch(VELOG_GRAPHQL, { query, variables }, { "User-Agent": "velo-card" });
+    if (out.json?.errors?.length) throw new Error(out.json.errors[0].message);
+    if (!out.ok || !out.json) throw new Error(`velog API 응답 오류 (${out.status})`);
+    return out.json.data;
+  }
   const res = await fetch(VELOG_GRAPHQL, {
     method: "POST",
     headers: { "Content-Type": "application/json", "User-Agent": "velo-card" },
@@ -60,8 +67,8 @@ function toBase64(buffer) {
   return btoa(bin);
 }
 
-async function download(url, maxBytes) {
-  const res = await fetch(url, { headers: IMG_HEADERS, signal: AbortSignal.timeout(TIMEOUT) });
+async function download(url, maxBytes, timeout = IMG_TIMEOUT) {
+  const res = await fetch(url, { headers: IMG_HEADERS, signal: AbortSignal.timeout(timeout) });
   if (!res.ok) return null;
   const type = (res.headers.get("content-type") || "").split(";")[0];
   if (!type.startsWith("image/")) return null;
@@ -99,10 +106,10 @@ export async function toDataUri(url, { w = 400, h = 0 } = {}) {
   }
 }
 
-export async function fetchVelog(username, { limit = 5, offset = 0, tag = null, avatar = true, thumbnails = null } = {}) {
+export async function fetchVelog(username, { limit = 5, offset = 0, tag = null, avatar = true, thumbnails = null, gqlFetch = null } = {}) {
   let data;
   try {
-    data = await gql(QUERY, { username, limit: Math.max(offset + limit, 1), tag: tag || null });
+    data = await gql(QUERY, { username, limit: Math.max(offset + limit, 1), tag: tag || null }, gqlFetch);
   } catch (err) {
     if (/invalid username|not found/i.test(err.message)) throw new NotFoundError(`velog 사용자 "${username}"을(를) 찾을 수 없습니다`);
     throw err;

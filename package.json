@@ -8,8 +8,14 @@
     "dev": "node scripts/dev.js",
     "preview": "node scripts/preview.js"
   },
+  "dependencies": {
+    "subtls": "^0.5.0"
+  },
   "engines": {
     "node": ">=18"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "subtls": "^0.5.0"
+  }
 }

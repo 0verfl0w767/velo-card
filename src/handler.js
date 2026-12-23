@@ -4,7 +4,7 @@ import { parseOptions } from "./options.js";
 
 const USERNAME = /^[a-zA-Z0-9_-]{1,40}$/;
 
-export async function handleApiRequest(url, { noCache = false } = {}) {
+export async function handleApiRequest(url, { noCache = false, gqlFetch = null } = {}) {
   const q = Object.fromEntries(url.searchParams);
   const name = (q.name || q.username || "").replace(/^@/, "");
 
@@ -15,7 +15,7 @@ export async function handleApiRequest(url, { noCache = false } = {}) {
       return { status: 400, headers, body: JSON.stringify({ error: "유효한 name 파라미터가 필요합니다." }) };
     }
     try {
-      const data = await fetchVelog(name, { limit: 0, avatar: false });
+      const data = await fetchVelog(name, { limit: 0, avatar: false, gqlFetch });
       headers["Cache-Control"] = noCache
         ? "no-store"
         : "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400";
@@ -49,6 +49,7 @@ export async function handleApiRequest(url, { noCache = false } = {}) {
       tag: opts.tag,
       avatar: opts.needAvatar,
       thumbnails: opts.thumbs,
+      gqlFetch,
     });
     const svg = renderCard(data, opts);
     const cache = Math.min(86400, Math.max(1800, parseInt(q.cache_seconds, 10) || 3600));
