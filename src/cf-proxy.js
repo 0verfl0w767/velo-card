@@ -66,15 +66,21 @@ function toBase64Text(str) {
 }
 
 export function parseProxy(rawUrl) {
-  if (!rawUrl || !rawUrl.trim()) return null;
-  const u = new URL(rawUrl.trim());
-  const user = u.username ? decodeURIComponent(u.username) : "";
-  const pass = u.password ? decodeURIComponent(u.password) : "";
-  return {
-    host: u.hostname,
-    port: Number(u.port) || 8080,
-    auth: user || pass ? `Basic ${toBase64Text(`${user}:${pass}`)}` : null,
-  };
+  if (typeof rawUrl !== "string") return null;
+  const cleaned = rawUrl.trim().replace(/^["']|["']$/g, "");
+  if (!cleaned) return null;
+  try {
+    const u = new URL(/^https?:\/\//i.test(cleaned) ? cleaned : `http://${cleaned}`);
+    const user = u.username ? decodeURIComponent(u.username) : "";
+    const pass = u.password ? decodeURIComponent(u.password) : "";
+    return {
+      host: u.hostname,
+      port: Number(u.port) || 8080,
+      auth: user || pass ? `Basic ${toBase64Text(`${user}:${pass}`)}` : null,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function postJsonViaCfProxy(connectFn, proxy, targetUrl, payload, headers = {}, timeoutMs = 10000) {
